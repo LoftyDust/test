@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GIF PNG 合成工具</title>
+  <!-- Tailwind CSS v3 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome -->
+  <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  <!-- libgif.js -->
+  <script src="https://cdn.jsdelivr.net/npm/libgif-js@0.1.0/libgif.min.js"></script>
+  <!-- gif.js -->
+  <script src="https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/gif.min.js"></script>
+  <!-- 纯JavaScript GIF编码器 (使用gif.js库) -->
+  <script src="https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/gif.min.js"></script>
+  <!-- 确保GIF库加载完成 -->
+  <script>
+    window.GIF = window.GIF || {};
+    console.log('GIF library loaded:', typeof window.GIF);
+  </script>
+  
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#3b82f6',
+            secondary: '#64748b',
+            accent: '#0ea5e9',
+            dark: '#1e293b',
+            light: '#f8fafc'
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          boxShadow: {
+            'inner-lg': 'inset 0 2px 4px 0 rgba(0, 0, 0, 0.06)',
+          }
+        }
+      }
+    }
+  </script>
+  <style type="text/tailwindcss">
+    @layer utilities {
+      .content-auto {
+        content-visibility: auto;
+      }
+      .canvas-container {
+        position: relative;
+        display: inline-block;
+      }
+      .canvas-container canvas {
+        position: absolute;
+        top: 0;
+        left: 0;
+      }
+      .overlay-controls {
+        position: absolute;
+        border: 2px solid #3b82f6;
+        border-radius: 4px;
+        box-sizing: border-box;
+        cursor: move;
+      }
+      .overlay-controls::before {
+        content: '';
+        position: absolute;
+        top: -8px;
+        left: -8px;
+        right: -8px;
+        bottom: -8px;
+        border: 1px dashed rgba(59, 130, 246, 0.5);
+        border-radius: 6px;
+      }
+      .resize-handle {
+        position: absolute;
+        width: 16px;
+        height: 16px;
+        background-color: #3b82f6;
+        border: 2px solid white;
+        border-radius: 50%;
+      }
+      .resize-handle-tl { top: -8px; left: -8px; cursor: nwse-resize; }
+      .resize-handle-tr { top: -8px; right: -8px; cursor: nesw-resize; }
+      .resize-handle-bl { bottom: -8px; left: -8px; cursor: nesw-resize; }
+      .resize-handle-br { bottom: -8px; right: -8px; cursor: nwse-resize; }
+      .slider-container {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .slider-container input[type="range"] {
+        flex-grow: 1;
+      }
+      .slider-value {
+        min-width: 40px;
+        text-align: right;
+      }
+    }
+  </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+  <div class="container mx-auto px-4 py-8">
+    <header class="mb-8 text-center">
+      <h1 class="text-3xl font-bold text-gray-800 mb-2">GIF PNG 合成工具</h1>
+      <p class="text-gray-600">上传 GIF 动图和 PNG 图片，将 PNG 叠加到 GIF 上，并可调整位置和大小</p>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+      <!-- 左侧工具栏 -->
+      <div class="lg:col-span-1 bg-white rounded-lg shadow-md p-4">
+        <div class="mb-6">
+          <h2 class="text-lg font-semibold text-gray-800 mb-3">文件上传</h2>
+          <div class="space-y-4">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">GIF 动图</label>
+              <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-md">
+                <div class="space-y-1 text-center">
+                  <i class="fa fa-file-image-o text-gray-400 text-3xl mb-2"></i>
+                  <div class="flex text-sm text-gray-600">
+                    <label for="gif-upload" class="relative cursor-pointer bg-white rounded-md font-medium text-primary hover:text-accent focus-within:outline-none">
+                      <span>上传 GIF</span>
+                      <input id="gif-upload" name="gif-upload" type="file" accept="image/gif" class="sr-only">
+                    </label>
+                  </div>
+                  <p class="text-xs text-gray-500">支持 GIF 格式</p>
+                </div>
+              </div>
+            </div>
+            
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">PNG 图片</label>
+              <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-md">
+                <div class="space-y-1 text-center">
+                  <i class="fa fa-file-image-o text-gray-400 text-3xl mb-2"></i>
+                  <div class="flex text-sm text-gray-600">
+                    <label for="png-upload" class="relative cursor-pointer bg-white rounded-md font-medium text-primary hover:text-accent focus-within:outline-none">
+                      <span>上传 PNG</span>
+                      <input id="png-upload" name="png-upload" type="file" accept="image/png" class="sr-only">
+                    </label>
+                  </div>
+                  <p class="text-xs text-gray-500">支持带透明背景的 PNG</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mb-6">
+          <h2 class="text-lg font-semibold text-gray-800 mb-3">PNG 图片调整</h2>
+          <div class="space-y-4">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">大小</label>
+              <div class="slider-container">
+                <input type="range" id="size-slider" min="10" max="200" value="100" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                <span id="size-value" class="slider-value">100%</span>
+              </div>
+            </div>
+            
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">透明度</label>
+              <div class="slider-container">
+                <input type="range" id="opacity-slider" min="0" max="100" value="100" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                <span id="opacity-value" class="slider-value">100%</span>
+              </div>
+            </div>
+            
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">旋转</label>
+              <div class="slider-container">
+                <input type="range" id="rotation-slider" min="0" max="360" value="0" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                <span id="rotation-value" class="slider-value">0°</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="text-lg font-semibold text-gray-800 mb-3">GIF 控制</h2>
+          <div class="flex space-x-2">
+            <button id="play-pause-btn" class="flex-1 bg-primary hover:bg-blue-600 text-white font-medium py-2 px-4 rounded-md transition-colors flex items-center justify-center">
+              <i class="fa fa-pause mr-2"></i> 暂停
+            </button>
+            <button id="reset-btn" class="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 font-medium py-2 px-4 rounded-md transition-colors flex items-center justify-center">
+              <i class="fa fa-refresh mr-2"></i> 重置
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧预览区域 -->
+      <div class="lg:col-span-3 bg-white rounded-lg shadow-md p-4 flex flex-col">
+        <div class="mb-4 flex justify-between items-center">
+          <h2 class="text-lg font-semibold text-gray-800">预览</h2>
+          <button id="download-btn" class="bg-accent hover:bg-blue-600 text-white font-medium py-2 px-4 rounded-md transition-colors flex items-center" disabled>
+            <i class="fa fa-download mr-2"></i> 下载合成 GIF
+          </button>
+        </div>
+        
+        <div class="flex-grow flex items-center justify-center bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
+          <div id="preview-container" class="relative hidden">
+            <div id="gif-container" class="canvas-container">
+              <img id="gif-display" class="absolute top-0 left-0" alt="GIF动画">
+              <canvas id="overlay-canvas"></canvas>
+              <div id="overlay-controls" class="overlay-controls hidden">
+                <div class="resize-handle resize-handle-tl"></div>
+                <div class="resize-handle resize-handle-tr"></div>
+                <div class="resize-handle resize-handle-bl"></div>
+                <div class="resize-handle resize-handle-br"></div>
+              </div>
+            </div>
+          </div>
+          
+          <div id="placeholder" class="text-center p-8">
+            <i class="fa fa-image text-gray-300 text-5xl mb-4"></i>
+            <p class="text-gray-500">请上传 GIF 动图和 PNG 图片</p>
+          </div>
+        </div>
+        
+        <div class="mt-4 text-sm text-gray-500">
+          <p>提示：上传图片后，您可以拖拽 PNG 图片调整位置，使用滑块调整大小、透明度和旋转角度</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 全局变量
+    let gifFile = null;
+    let pngFile = null;
+    let gifElement = null;
+    let gifDisplay = null;
+    let overlayCanvas = null;
+    let overlayCtx = null;
+    let gifWidth = 0;
+    let gifHeight = 0;
+    let pngWidth = 0;
+    let pngHeight = 0;
+    let pngX = 0;
+    let pngY = 0;
+    let pngSize = 100;
+    let pngOpacity = 100;
+    let pngRotation = 0;
+    let isDragging = false;
+    let isResizing = false;
+    let resizeHandle = null;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let resizeStartX = 0;
+    let resizeStartY = 0;
+    let resizeStartWidth = 0;
+    let resizeStartHeight = 0;
+    let isPlaying = true;
+    let gifFrames = [];
+    let currentFrame = 0;
+    let frameDelay = 50;
+    let animationId = null;
+    let gifWorker = null;
+
+    // DOM 元素
+    const gifContainer = document.getElementById('gif-container');
+
+    // 初始化
+    function init() {
+      // 文件上传事件
+      gifUpload.addEventListener('change', handleGifUpload);
+      pngUpload.addEventListener('change', handlePngUpload);
+      
+      // 滑块事件
+      sizeSlider.addEventListener('input', handleSizeChange);
+      opacitySlider.addEventListener('input', handleOpacityChange);
+      rotationSlider.addEventListener('input', handleRotationChange);
+      
+      // 按钮事件
+      playPauseBtn.addEventListener('click', togglePlayPause);
+      resetBtn.addEventListener('click', resetPngPosition);
+      downloadBtn.addEventListener('click', downloadGif);
+      
+      // 拖拽和调整大小事件
+      overlayControls.addEventListener('mousedown', startDrag);
+      document.addEventListener('mousemove', drag);
+      document.addEventListener('mouseup', endDrag);
+      
+      // 调整大小手柄事件
+      const resizeHandles = document.querySelectorAll('.resize-handle');
+      resizeHandles.forEach(handle => {
+        handle.addEventListener('mousedown', startResize);
+      });
+    }
+
+    // 处理 GIF 上传
+    function handleGifUpload(e) {
+      const file = e.target.files[0];
+      if (!file || !file.type.match('image/gif')) return;
+      
+      gifFile = file;
+      const reader = new FileReader();
+      
+      reader.onload = function(event) {
+        // 创建 GIF 元素
+        gifElement = document.createElement('img');
+        gifElement.src = event.target.result;
+        gifElement.style.display = 'none';
+        document.body.appendChild(gifElement);
+        
+        // 使用 libgif.js 处理 GIF
+        gifElement.onload = function() {
+          console.log('GIF元素加载完成，尺寸:', gifElement.width, gifElement.height);
+          // 初始化画布
+          initCanvases(gifElement.width, gifElement.height);
+          
+          // 解析 GIF 帧
+          parseGifFrames(event.target.result);
+          
+          // 显示预览
+          showPreview();
+        };
+      };
+      
+      reader.readAsDataURL(file);
+    }
+
+    // 处理 PNG 上传
+    function handlePngUpload(e) {
+      const file = e.target.files[0];
+      if (!file || !file.type.match('image/png')) return;
+      
+      pngFile = file;
+      const reader = new FileReader();
+      
+      reader.onload = function(event) {
+        const img = new Image();
+        img.src = event.target.result;
+        
+        img.onload = function() {
+          pngWidth = img.width;
+          pngHeight = img.height;
+          
+          // 如果 GIF 已经上传，显示 PNG
+          if (gifDisplay) {
+            drawPng(img);
+            updateOverlayControls();
+            // 检查是否可以启用下载按钮
+            checkDownloadButton();
+          }
+        };
+      };
+      
+      reader.readAsDataURL(file);
+    }
+
+    // 初始化画布和GIF显示
+    function initCanvases(width, height) {
+      gifWidth = width;
+      gifHeight = height;
+      
+      // GIF显示图片
+      gifDisplay = document.getElementById('gif-display');
+      gifDisplay.width = width;
+      gifDisplay.height = height;
+      
+      // 叠加画布
+      overlayCanvas = document.getElementById('overlay-canvas');
+      overlayCanvas.width = width;
+      overlayCanvas.height = height;
+      overlayCtx = overlayCanvas.getContext('2d');
+      
+      // 设置容器大小
+      gifContainer.style.width = `${width}px`;
+      gifContainer.style.height = `${height}px`;
+      
+      // 初始化 PNG 位置（居中）
+      pngX = (width - pngWidth) / 2;
+      pngY = (height - pngHeight) / 2;
+    }
+
+    // 解析 GIF 帧
+    function parseGifFrames(gifUrl) {
+      // 检查GIF库是否已加载
+      if (typeof GIF === 'undefined') {
+        console.error('GIF库未加载，请刷新页面重试');
+        alert('GIF处理库未加载成功，请刷新页面重试');
+        return;
+      }
+      
+      try {
+        // 清空之前的帧
+        gifFrames = [];
+        
+        console.log('开始解析GIF帧，画布尺寸:', gifWidth, gifHeight);
+        
+        // 直接在DOM中显示GIF图片，这样可以确保动画正常播放
+        if (gifDisplay && gifElement) {
+          console.log('直接在DOM中显示GIF图片');
+          
+          // 设置GIF图片源
+          gifDisplay.src = gifElement.src;
+          gifDisplay.style.display = 'block';
+          
+          // 创建备用帧数据用于下载
+          createFallbackFrames(gifElement);
+        }
+      } catch (error) {
+        console.error('GIF处理错误:', error);
+        alert('GIF处理失败，请重试');
+      }
+    }
+    
+    // 创建备用帧数据
+    function createFallbackFrames(gifImage) {
+      console.log('创建备用帧数据');
+      
+      // 创建一个临时画布
+      const tempCanvas = document.createElement('canvas');
+      tempCanvas.width = gifWidth;
+      tempCanvas.height = gifHeight;
+      const tempCtx = tempCanvas.getContext('2d');
+      
+      // 绘制GIF图片
+      tempCtx.drawImage(gifImage, 0, 0, gifWidth, gifHeight);
+      
+      // 创建5个相同的帧作为备用
+      const imageData = tempCtx.getImageData(0, 0, gifWidth, gifHeight);
+      for (let i = 0; i < 5; i++) {
+        gifFrames.push({
+          imageData: imageData,
+          delay: frameDelay
+        });
+      }
+      
+      console.log('备用方案：创建了', gifFrames.length, '帧');
+      
+      // 检查是否可以启用下载按钮
+      checkDownloadButton();
+    }
+
+    // 播放 GIF
+    function playGif() {
+      if (!isPlaying) return;
+      
+      console.log('恢复GIF播放');
+      
+      // 直接控制DOM中的GIF图片播放
+      if (gifDisplay && gifElement) {
+        console.log('控制DOM中的GIF图片播放');
+        
+        // 强制重新加载GIF以确保动画从头开始播放
+        const originalSrc = gifElement.src;
+        gifDisplay.src = '';
+        gifDisplay.src = originalSrc;
+        gifDisplay.style.display = 'block';
+      }
+    }
+
+    // 绘制 PNG
+    function drawPng(img) {
+      if (!overlayCtx) return;
+      
+      // 清除之前的绘制
+      overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+      
+      // 保存当前状态
+      overlayCtx.save();
+      
+      // 应用变换
+      const centerX = pngX + (pngWidth * pngSize / 100) / 2;
+      const centerY = pngY + (pngHeight * pngSize / 100) / 2;
+      
+      overlayCtx.translate(centerX, centerY);
+      overlayCtx.rotate(pngRotation * Math.PI / 180);
+      overlayCtx.translate(-centerX, -centerY);
+      
+      // 设置透明度
+      overlayCtx.globalAlpha = pngOpacity / 100;
+      
+      // 绘制 PNG
+      const scaledWidth = pngWidth * pngSize / 100;
+      const scaledHeight = pngHeight * pngSize / 100;
+      
+      overlayCtx.drawImage(img, pngX, pngY, scaledWidth, scaledHeight);
+      
+      // 恢复状态
+      overlayCtx.restore();
+    }
+
+    // 更新叠加控制
+    function updateOverlayControls() {
+      if (!overlayControls) return;
+      
+      const scaledWidth = pngWidth * pngSize / 100;
+      const scaledHeight = pngHeight * pngSize / 100;
+      
+      overlayControls.style.width = `${scaledWidth}px`;
+      overlayControls.style.height = `${scaledHeight}px`;
+      overlayControls.style.left = `${pngX}px`;
+      overlayControls.style.top = `${pngY}px`;
+      overlayControls.style.transform = `rotate(${pngRotation}deg)`;
+      overlayControls.style.display = 'block';
+    }
+
+    // 显示预览
+    function showPreview() {
+      placeholder.classList.add('hidden');
+      previewContainer.classList.remove('hidden');
+      
+      // 如果 PNG 也已上传，显示 PNG
+      if (pngFile) {
+        const img = new Image();
+        img.src = URL.createObjectURL(pngFile);
+        
+        img.onload = function() {
+          drawPng(img);
+          updateOverlayControls();
+        };
+      }
+      
+      // 检查是否可以启用下载按钮
+      checkDownloadButton();
+    }
+    
+    // 检查并更新下载按钮状态
+    function checkDownloadButton() {
+      console.log('检查下载按钮状态:', { gifFile: !!gifFile, pngFile: !!pngFile });
+      if (gifFile && pngFile) {
+        console.log('启用下载按钮');
+        downloadBtn.disabled = false;
+      } else {
+        console.log('禁用下载按钮');
+        downloadBtn.disabled = true;
+      }
+    }
+
+    // 处理大小变化
+    function handleSizeChange() {
+      pngSize = parseInt(sizeSlider.value);
+      sizeValue.textContent = `${pngSize}%`;
+      
+      if (pngFile) {
+        const img = new Image();
+        img.src = URL.createObjectURL(pngFile);
+        
+        img.onload = function() {
+          drawPng(img);
+          updateOverlayControls();
+        };
+      }
+    }
+
+    // 处理透明度变化
+    function handleOpacityChange() {
+      pngOpacity = parseInt(opacitySlider.value);
+      opacityValue.textContent = `${pngOpacity}%`;
+      
+      if (pngFile) {
+        const img = new Image();
+        img.src = URL.createObjectURL(pngFile);
+        
+        img.onload = function() {
+          drawPng(img);
+        };
+      }
+    }
+
+    // 处理旋转变化
+    function handleRotationChange() {
+      pngRotation = parseInt(rotationSlider.value);
+      rotationValue.textContent = `${pngRotation}°`;
+      
+      if (pngFile) {
+        const img = new Image();
+        img.src = URL.createObjectURL(pngFile);
+        
+        img.onload = function() {
+          drawPng(img);
+          updateOverlayControls();
+        };
+      }
+    }
+
+    // 切换播放/暂停
+    function togglePlayPause() {
+      isPlaying = !isPlaying;
+      
+      if (isPlaying) {
+        playPauseBtn.innerHTML = '<i class="fa fa-pause mr-2"></i> 暂停';
+        playGif();
+      } else {
+        playPauseBtn.innerHTML = '<i class="fa fa-play mr-2"></i> 播放';
+        // 暂停GIF播放的方法：将当前帧绘制到canvas上并隐藏原始GIF
+        if (gifDisplay && gifElement) {
+          // 创建临时canvas来捕获当前帧
+          const tempCanvas = document.createElement('canvas');
+          tempCanvas.width = gifWidth;
+          tempCanvas.height = gifHeight;
+          const tempCtx = tempCanvas.getContext('2d');
+          
+          // 绘制当前GIF帧
+          tempCtx.drawImage(gifElement, 0, 0, gifWidth, gifHeight);
+          
+          // 隐藏原始GIF
+          gifDisplay.style.display = 'none';
+          
+          // 在GIF位置显示捕获的帧
+          gifDisplay.src = tempCanvas.toDataURL();
+          gifDisplay.style.display = 'block';
+        }
+      }
+    }
+
+    // 重置 PNG 位置
+    function resetPngPosition() {
+      if (gifDisplay) {
+        pngX = (gifWidth - pngWidth * pngSize / 100) / 2;
+        pngY = (gifHeight - pngHeight * pngSize / 100) / 2;
+        
+        if (pngFile) {
+          const img = new Image();
+          img.src = URL.createObjectURL(pngFile);
+          
+          img.onload = function() {
+            drawPng(img);
+            updateOverlayControls();
+          };
+        }
+      }
+    }
+
+    // 开始拖拽
+    function startDrag(e) {
+      if (e.target.classList.contains('resize-handle')) return;
+      
+      isDragging = true;
+      dragStartX = e.clientX - pngX;
+      dragStartY = e.clientY - pngY;
+      
+      e.preventDefault();
+    }
+
+    // 拖拽
+    function drag(e) {
+      if (!isDragging) return;
+      
+      pngX = e.clientX - dragStartX;
+      pngY = e.clientY - dragStartY;
+      
+      if (pngFile) {
+        const img = new Image();
+        img.src = URL.createObjectURL(pngFile);
+        
+        img.onload = function() {
+          drawPng(img);
+          updateOverlayControls();
+        };
+      }
+    }
+
+    // 结束拖拽
+    function endDrag() {
+      isDragging = false;
+      isResizing = false;
+    }
+
+    // 开始调整大小
+    function startResize(e) {
+      isResizing = true;
+      resizeHandle = e.target;
+      resizeStartX = e.clientX;
+      resizeStartY = e.clientY;
+      resizeStartWidth = pngWidth * pngSize / 100;
+      resizeStartHeight = pngHeight * pngSize / 100;
+      
+      e.stopPropagation();
+      e.preventDefault();
+    }
+
+    // 调整大小
+    function resize(e) {
+      if (!isResizing) return;
+      
+      const deltaX = e.clientX - resizeStartX;
+      const deltaY = e.clientY - resizeStartY;
+      
+      let newWidth = resizeStartWidth;
+      let newHeight = resizeStartHeight;
+      
+      // 根据调整手柄计算新的宽度和高度
+      if (resizeHandle.classList.contains('resize-handle-br') || resizeHandle.classList.contains('resize-handle-tl')) {
+        newWidth = resizeStartWidth + deltaX;
+        newHeight = resizeStartHeight + deltaY;
+      } else if (resizeHandle.classList.contains('resize-handle-bl') || resizeHandle.classList.contains('resize-handle-tr')) {
+        newWidth = resizeStartWidth - deltaX;
+        newHeight = resizeStartHeight + deltaY;
+      }
+      
+      // 计算新的大小百分比
+      const newSize = Math.max(10, Math.min(200, (newWidth / pngWidth) * 100));
+      
+      // 更新大小
+      pngSize = newSize;
+      sizeSlider.value = newSize;
+      sizeValue.textContent = `${Math.round(newSize)}%`;
+      
+      // 如果是左上角或左下角调整，需要调整位置
+      if (resizeHandle.classList.contains('resize-handle-tl') || resizeHandle.classList.contains('resize-handle-bl')) {
+        pngX = pngX - (newWidth - resizeStartWidth);
+        pngY = pngY - (newHeight - resizeStartHeight);
+      }
+      
+      if (pngFile) {
+        const img = new Image();
+        img.src = URL.createObjectURL(pngFile);
+        
+        img.onload = function() {
+          drawPng(img);
+          updateOverlayControls();
+        };
+      }
+    }
+
+    // 下载合成 GIF
+    function downloadGif() {
+      if (!gifFile || !pngFile) {
+        alert('请先上传GIF和PNG图片！');
+        return;
+      }
+      
+      console.log('开始创建合成图片');
+      
+      // 显示加载状态
+      downloadBtn.innerHTML = '<i class="fa fa-spinner fa-spin mr-2"></i> 处理中...';
+      downloadBtn.disabled = true;
+      
+      try {
+        // 加载 PNG
+        const pngImg = new Image();
+        pngImg.src = URL.createObjectURL(pngFile);
+        
+        pngImg.onload = function() {
+          try {
+            // 创建临时画布
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = gifWidth;
+            tempCanvas.height = gifHeight;
+            const tempCtx = tempCanvas.getContext('2d');
+            
+            // 绘制当前GIF帧
+            tempCtx.drawImage(gifDisplay, 0, 0, gifWidth, gifHeight);
+            
+            // 绘制 PNG
+            tempCtx.save();
+            
+            const centerX = pngX + (pngWidth * pngSize / 100) / 2;
+            const centerY = pngY + (pngHeight * pngSize / 100) / 2;
+            
+            tempCtx.translate(centerX, centerY);
+            tempCtx.rotate(pngRotation * Math.PI / 180);
+            tempCtx.translate(-centerX, -centerY);
+            
+            tempCtx.globalAlpha = pngOpacity / 100;
+            
+            const scaledWidth = pngWidth * pngSize / 100;
+            const scaledHeight = pngHeight * pngSize / 100;
+            
+            tempCtx.drawImage(pngImg, pngX, pngY, scaledWidth, scaledHeight);
+            
+            tempCtx.restore();
+            
+            // 使用gif.js库创建GIF
+            console.log('尝试使用gif.js创建动态GIF');
+            
+            // 创建GIF编码器
+            const gif = new GIF({
+              workers: 2,
+              quality: 10,
+              width: gifWidth,
+              height: gifHeight
+            });
+            
+            // 设置GIF完成回调
+            gif.on('finished', function(blob) {
+              console.log('GIF生成成功:', blob);
+              
+              // 创建下载链接
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = '合成.gif';
+              document.body.appendChild(a);
+              
+              // 使用现代方式触发下载
+              a.dispatchEvent(new MouseEvent('click'));
+              
+              // 延迟移除元素，确保下载完成
+              setTimeout(() => {
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+              }, 100);
+              
+              // 恢复按钮状态
+              downloadBtn.innerHTML = '<i class="fa fa-download mr-2"></i> 下载合成 GIF';
+              downloadBtn.disabled = false;
+            });
+            
+            // 添加当前帧到GIF
+            gif.addFrame(tempCanvas, { delay: 500 });
+            
+            // 开始渲染
+            gif.render();
+            
+          } catch (error) {
+            console.error('图片生成错误:', error);
+            downloadBtn.innerHTML = '<i class="fa fa-download mr-2"></i> 下载合成图片';
+            downloadBtn.disabled = false;
+            alert('图片生成失败，请重试！');
+          }
+        };
+        
+        pngImg.onerror = function() {
+          console.error('PNG图片加载失败');
+          downloadBtn.innerHTML = '<i class="fa fa-download mr-2"></i> 下载合成图片';
+          downloadBtn.disabled = false;
+          alert('PNG图片加载失败，请重试！');
+        };
+      } catch (error) {
+        console.error('下载过程错误:', error);
+        downloadBtn.innerHTML = '<i class="fa fa-download mr-2"></i> 下载合成图片';
+        downloadBtn.disabled = false;
+        alert('操作失败，请重试！');
+      }
+    }
+
+    // 初始化应用
+    function init() {
+      // 获取DOM元素
+      gifInput = document.getElementById('gif-upload');
+      pngInput = document.getElementById('png-upload');
+      sizeSlider = document.getElementById('size-slider');
+      opacitySlider = document.getElementById('opacity-slider');
+      rotationSlider = document.getElementById('rotation-slider');
+      sizeValue = document.getElementById('size-value');
+      opacityValue = document.getElementById('opacity-value');
+      rotationValue = document.getElementById('rotation-value');
+      playBtn = document.getElementById('play-pause-btn');
+      resetBtn = document.getElementById('reset-btn');
+      downloadBtn = document.getElementById('download-btn');
+      placeholder = document.getElementById('placeholder');
+      previewContainer = document.getElementById('preview-container');
+      gifDisplay = document.getElementById('gif-display');
+      overlayCanvas = document.getElementById('overlay-canvas');
+      overlayControls = document.getElementById('overlay-controls');
+      
+      // 绑定事件监听器
+      gifInput.addEventListener('change', handleGifUpload);
+      pngInput.addEventListener('change', handlePngUpload);
+      downloadBtn.addEventListener('click', downloadGif);
+      
+      // 绑定滑块事件
+      sizeSlider.addEventListener('input', handleSizeChange);
+      opacitySlider.addEventListener('input', handleOpacityChange);
+      rotationSlider.addEventListener('input', handleRotationChange);
+      
+      // 绑定播放控制
+      playBtn.addEventListener('click', togglePlayPause);
+      
+      console.log('应用初始化完成');
+    }
+    
+    // 页面加载完成后直接初始化
+    window.addEventListener('load', function() {
+      console.log('页面加载完成，初始化应用');
+      init();
+    });
+  </script>
+</body>
+</html>
